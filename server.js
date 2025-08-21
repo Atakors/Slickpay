@@ -34,8 +34,10 @@ app.post('/api/create-payment', async (req, res) => {
     console.log(`[Backend] Received request to create payment for order ${orderId} with amount ${amount} DA.`);
 
     // Make the actual API call to Slickpay
+    // The URL is carefully re-typed to avoid any hidden characters.
+    const slickpayApiUrl = 'https://api.slick-pay.com/v2/invoices/create';
     const slickpayResponse = await axios.post(
-      'https://api.slick-pay.com/v2/invoices/create',
+      slickpayApiUrl,
       {
         "amount": amount,
         "description": `Image Generation for Order #${orderId}`,
@@ -68,10 +70,25 @@ app.post('/api/create-payment', async (req, res) => {
     res.json({ paymentUrl });
 
   } catch (error) {
-    // Log detailed error information
-    const errorMessage = error.response?.data?.message || error.message;
-    console.error('[Backend] Slickpay API Error:', errorMessage);
-    res.status(500).json({ error: `Failed to create payment link: ${errorMessage}` });
+    console.error("--- SLICKPAY API CALL FAILED ---");
+    // Log detailed error information for better debugging
+    console.error({
+      message: error.message,
+      code: error.code,
+      config_url: error.config?.url,
+    });
+    
+    let userMessage = "An internal server error occurred while contacting Slickpay.";
+    
+    // Specifically handle DNS/network errors like ENOTFOUND
+    if (error.code === 'ENOTFOUND') {
+        userMessage = "The server could not connect to Slickpay. This may be a temporary network issue on the server. Please try again in a few moments.";
+    } else if (error.response) {
+        // Handle errors returned from the Slickpay API itself (e.g., 4xx, 5xx)
+        userMessage = error.response.data?.message || `Slickpay responded with an error (status ${error.response.status}).`;
+    }
+
+    res.status(500).json({ error: `Failed to create payment link: ${userMessage}` });
   }
 });
 
